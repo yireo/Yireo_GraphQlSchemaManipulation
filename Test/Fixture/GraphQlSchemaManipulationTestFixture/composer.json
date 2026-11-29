@@ -1,0 +1,18 @@
+{
+    "name": "yireo/magento2-graph-ql-schema-manipulation-test-fixture",
+    "version": "1.0.0",
+    "description": "Test fixture for Yireo_GraphQlSchemaManipulation: Removes fields, arguments and enum values from the GraphQL schema for the Playwright tests. Do not install in production.",
+    "type": "magento2-module",
+    "require": {
+        "yireo/magento2-graph-ql-schema-manipulation": "*"
+    },
+    "license": "OSL-3.0",
+    "autoload": {
+        "files": [
+            "registration.php"
+        ],
+        "psr-4": {
+            "Yireo\\GraphQlSchemaManipulationTestFixture\\": ""
+        }
+    }
+}

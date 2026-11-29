@@ -27,6 +27,44 @@ class AddSchemaManipulatorsTest extends TestCase
         $this->assertSame(['keep' => $fields['keep']], $result);
     }
 
+    public function testWithoutManipulatorsTheFieldsAreUnchanged(): void
+    {
+        $fields = ['keep' => $this->createField('keep')];
+        $plugin = new AddSchemaManipulators();
+        $result = $plugin->afterCreateFromConfigData($this->createMock(FieldsFactory::class), $fields);
+
+        $this->assertSame($fields, $result);
+    }
+
+    public function testManipulatorsAreAppliedInOrder(): void
+    {
+        $fields = ['first' => $this->createField('first'), 'second' => $this->createField('second')];
+        $plugin = new AddSchemaManipulators([
+            $this->createManipulator(function (array $config): array {
+                unset($config['first']);
+                return $config;
+            }),
+            $this->createManipulator(function (array $config): array {
+                $this->assertArrayNotHasKey('first', $config);
+                $config['third'] = new Field('third', 'String', false, false);
+                return $config;
+            }),
+        ]);
+
+        $result = $plugin->manipulateFieldsConfig($fields);
+        $this->assertSame(['second', 'third'], array_keys($result));
+    }
+
+    public function testNumericFieldKeyIsRejectedWithTheManipulatorName(): void
+    {
+        $manipulator = $this->createManipulator(fn (array $config): array => array_values($config));
+        $plugin = new AddSchemaManipulators([$manipulator]);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage(get_class($manipulator));
+        $plugin->manipulateFieldsConfig(['keep' => $this->createField('keep')]);
+    }
+
     public function testInvalidManipulatorTypeIsRejected(): void
     {
         $this->expectException(InvalidArgumentException::class);

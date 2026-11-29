@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Yireo\GraphQlSchemaManipulation\Test\Unit\Plugin;
 
+use Magento\Framework\GraphQl\Config\ConfigElementInterface;
 use Magento\Framework\GraphQl\Config\Element\Field;
 use Magento\Framework\GraphQl\Config\Element\InterfaceFactory;
 use Magento\Framework\GraphQl\Config\Element\InterfaceType;
@@ -43,6 +44,28 @@ class AddInterfaceSchemaManipulatorsTest extends TestCase
         $subject->expects($this->never())->method('create');
 
         $plugin = new AddInterfaceSchemaManipulators(new AddSchemaManipulators([$this->createRemovingManipulator()]));
+        $this->assertSame($original, $plugin->afterCreateFromConfigData($subject, $original, []));
+    }
+
+    public function testOtherConfigElementsAreReturnedAsIs(): void
+    {
+        $result = $this->createMock(ConfigElementInterface::class);
+        $subject = $this->createMock(InterfaceFactory::class);
+        $subject->expects($this->never())->method('create');
+
+        $plugin = new AddInterfaceSchemaManipulators(new AddSchemaManipulators([$this->createRemovingManipulator()]));
+        $this->assertSame($result, $plugin->afterCreateFromConfigData($subject, $result, []));
+    }
+
+    public function testInterfaceIsKeptWithoutManipulators(): void
+    {
+        $fields = ['remove' => $this->createField('remove')];
+        $original = new InterfaceType('ExampleInterface', 'Example\\TypeResolver', $fields, '');
+
+        $subject = $this->createMock(InterfaceFactory::class);
+        $subject->expects($this->never())->method('create');
+
+        $plugin = new AddInterfaceSchemaManipulators(new AddSchemaManipulators());
         $this->assertSame($original, $plugin->afterCreateFromConfigData($subject, $original, []));
     }
 

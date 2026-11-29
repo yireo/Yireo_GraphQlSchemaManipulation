@@ -49,6 +49,72 @@ class SchemaConfigEditorTest extends TestCase
         $this->assertSame([], $result['SimpleProduct']['fields']['sku']['arguments']);
     }
 
+    public function testRemoveArgumentFromTypeOnlyAffectsTheGivenType(): void
+    {
+        $result = (new SchemaConfigEditor())->removeArgument(
+            $this->getSchemaConfig(),
+            'SimpleProduct',
+            'sku',
+            'format'
+        );
+
+        $this->assertSame([], $result['SimpleProduct']['fields']['sku']['arguments']);
+        $this->assertArrayHasKey('format', $result['ProductInterface']['fields']['sku']['arguments']);
+    }
+
+    public function testRemoveUnknownArgumentKeepsTheConfig(): void
+    {
+        $config = $this->getSchemaConfig();
+        $result = (new SchemaConfigEditor())->removeArgument($config, 'ProductInterface', 'sku', 'unknown');
+
+        $this->assertSame($config, $result);
+    }
+
+    public function testRemoveFieldFromInterfaceSkipsImplementingTypesWithoutFields(): void
+    {
+        $config = $this->getSchemaConfig();
+        $config['EmptyProduct'] = [
+            'name' => 'EmptyProduct',
+            'type' => 'graphql_type',
+            'implements' => ['ProductInterface' => ['interface' => 'ProductInterface', 'copyFields' => true]],
+        ];
+
+        $result = (new SchemaConfigEditor())->removeField($config, 'ProductInterface', 'secret');
+
+        $this->assertArrayNotHasKey('fields', $result['EmptyProduct']);
+        $this->assertArrayNotHasKey('secret', $result['SimpleProduct']['fields']);
+    }
+
+    public function testRemoveFieldFromEitherInterfaceOfATypeImplementingTwoInterfaces(): void
+    {
+        $config = $this->getSchemaConfig();
+        $config['OtherInterface'] = [
+            'name' => 'OtherInterface',
+            'type' => 'graphql_interface',
+            'fields' => ['other' => ['name' => 'other', 'type' => 'String', 'arguments' => []]],
+        ];
+        $config['SimpleProduct']['implements']['OtherInterface'] = [
+            'interface' => 'OtherInterface',
+            'copyFields' => true,
+        ];
+        $config['SimpleProduct']['fields']['other'] = ['name' => 'other', 'type' => 'String', 'arguments' => []];
+
+        $editor = new SchemaConfigEditor();
+        $result = $editor->removeField($config, 'OtherInterface', 'other');
+        $result = $editor->removeField($result, 'ProductInterface', 'secret');
+
+        $this->assertArrayNotHasKey('other', $result['SimpleProduct']['fields']);
+        $this->assertArrayNotHasKey('secret', $result['SimpleProduct']['fields']);
+        $this->assertArrayHasKey('sku', $result['SimpleProduct']['fields']);
+    }
+
+    public function testRemoveLastFieldLeavesAnEmptyFieldList(): void
+    {
+        $result = (new SchemaConfigEditor())->removeField($this->getSchemaConfig(), 'OtherType', 'secret');
+
+        $this->assertSame([], $result['OtherType']['fields']);
+    }
+
     public function testRemoveEnumValue(): void
     {
         $result = (new SchemaConfigEditor())->removeEnumValue($this->getSchemaConfig(), 'CurrencyEnum', 'EUR');

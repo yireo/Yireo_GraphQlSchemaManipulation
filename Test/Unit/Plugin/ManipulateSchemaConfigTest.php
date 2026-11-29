@@ -41,6 +41,67 @@ class ManipulateSchemaConfigTest extends TestCase
         $this->assertSame('first,second', $result['Query']['description']);
     }
 
+    public function testEachManipulatorReceivesTheResultOfThePreviousOne(): void
+    {
+        $received = [];
+        $first = $this->createManipulator(function (array $config): array {
+            unset($config['CurrencyEnum']);
+            return $config;
+        });
+        $second = $this->createManipulator(function (array $config) use (&$received): array {
+            $received = $config;
+            return $config;
+        });
+
+        $plugin = new ManipulateSchemaConfig([$first, $second]);
+        $result = $plugin->afterRead($this->createMock(GraphQlReader::class), $this->getSchemaConfig());
+
+        $this->assertSame(['Query'], array_keys($received));
+        $this->assertSame($received, $result);
+    }
+
+    /**
+     * @dataProvider getValidResults
+     * @param array<string, array<string, mixed>> $validResult
+     */
+    public function testValidManipulatorOutputIsAccepted(array $validResult): void
+    {
+        $plugin = new ManipulateSchemaConfig([$this->createManipulator(fn (array $config): array => $validResult)]);
+        $result = $plugin->afterRead($this->createMock(GraphQlReader::class), $this->getSchemaConfig());
+
+        $this->assertSame($validResult, $result);
+    }
+
+    /**
+     * @return array<string, array<int, mixed[]>>
+     */
+    public static function getValidResults(): array
+    {
+        return [
+            'empty config' => [[]],
+            'enum without fields' => [['CurrencyEnum' => ['name' => 'CurrencyEnum', 'type' => 'graphql_enum']]],
+            'new type' => [[
+                'NewType' => [
+                    'name' => 'NewType',
+                    'type' => 'graphql_type',
+                    'fields' => ['id' => ['name' => 'id', 'type' => 'Int', 'arguments' => []]],
+                ],
+            ]],
+            'type with empty fields' => [['Query' => ['name' => 'Query', 'type' => 'graphql_type', 'fields' => []]]],
+        ];
+    }
+
+    public function testExceptionMessageContainsTheReason(): void
+    {
+        $plugin = new ManipulateSchemaConfig([$this->createManipulator(fn (array $config): array => [
+            'Query' => ['name' => 'Query', 'type' => 'graphql_type', 'fields' => ['a' => ['name' => 'a']]],
+        ])]);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('field "Query.a" is invalid');
+        $plugin->afterRead($this->createMock(GraphQlReader::class), $this->getSchemaConfig());
+    }
+
     public function testInvalidManipulatorTypeIsRejected(): void
     {
         $this->expectException(InvalidArgumentException::class);
@@ -79,6 +140,14 @@ class ManipulateSchemaConfigTest extends TestCase
             'field without arguments' => [
                 ['Query' => ['name' => 'Query', 'type' => 'graphql_type', 'fields' => ['a' => ['name' => 'a']]]],
             ],
+            'arguments not an array' => [[
+                'Query' => [
+                    'name' => 'Query',
+                    'type' => 'graphql_type',
+                    'fields' => ['a' => ['name' => 'a', 'arguments' => 'x']],
+                ],
+            ]],
+            'type without type' => [['Query' => ['name' => 'Query']]],
         ];
     }
 

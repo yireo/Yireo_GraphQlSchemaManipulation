@@ -4,29 +4,24 @@ declare(strict_types=1);
 
 namespace Yireo\GraphQlSchemaManipulation\Test\Integration\Plugin;
 
-use Magento\Framework\Config\DataInterface;
-use Magento\Framework\GraphQl\Config;
-use Magento\Framework\GraphQl\Config\Element\TypeInterface;
+use LogicException;
+use Magento\Framework\GraphQl\Config\Element\Enum;
+use Magento\Framework\GraphQl\Config\Element\Field;
 use Magento\Framework\GraphQlSchemaStitching\GraphQlReader;
 use Magento\Framework\ObjectManager\Config\Reader\Dom as DiConfigReader;
 use Magento\TestFramework\Helper\Bootstrap;
-use Magento\TestFramework\ObjectManager;
-use PHPUnit\Framework\TestCase;
 use Yireo\GraphQlSchemaManipulation\Plugin\ManipulateSchemaConfig;
 use Yireo\GraphQlSchemaManipulation\Schema\SchemaConfigEditor;
 use Yireo\GraphQlSchemaManipulation\Schema\SchemaConfigManipulatorInterface;
+use Yireo\GraphQlSchemaManipulation\Test\Integration\AbstractSchemaManipulationTestCase;
+use Yireo\GraphQlSchemaManipulation\Test\Integration\Stub\ExampleSchemaConfigManipulator;
 
 /**
  * @magentoAppArea graphql
  * @magentoAppIsolation enabled
  */
-class ManipulateSchemaConfigTest extends TestCase
+class ManipulateSchemaConfigTest extends AbstractSchemaManipulationTestCase
 {
-    protected function tearDown(): void
-    {
-        $this->getObjectManager()->removeSharedInstance(ManipulateSchemaConfig::class);
-    }
-
     public function testPluginIsRegisteredGlobally(): void
     {
         $diConfig = Bootstrap::getObjectManager()->get(DiConfigReader::class)->read('global');
@@ -41,9 +36,8 @@ class ManipulateSchemaConfigTest extends TestCase
 
     public function testFieldsAreRemovedFromTypesAndInterfaces(): void
     {
-        $objectManager = $this->getObjectManager();
-        $editor = $objectManager->get(SchemaConfigEditor::class);
-        $manipulator = new class($editor) implements SchemaConfigManipulatorInterface {
+        $editor = $this->getObjectManager()->get(SchemaConfigEditor::class);
+        $this->useSchemaConfigManipulators(['test' => new class($editor) implements SchemaConfigManipulatorInterface {
             public function __construct(
                 private readonly SchemaConfigEditor $editor
             ) {
@@ -54,14 +48,9 @@ class ManipulateSchemaConfigTest extends TestCase
                 $schemaConfig = $this->editor->removeField($schemaConfig, 'Query', 'isEmailAvailable');
                 return $this->editor->removeField($schemaConfig, 'ProductInterface', 'meta_title');
             }
-        };
+        }]);
 
-        $plugin = $objectManager->create(ManipulateSchemaConfig::class, [
-            'schemaConfigManipulators' => ['test' => $manipulator],
-        ]);
-        $objectManager->addSharedInstance($plugin, ManipulateSchemaConfig::class);
-
-        $schemaConfig = $objectManager->create(GraphQlReader::class)->read();
+        $schemaConfig = $this->readSchemaConfig();
 
         $this->assertArrayNotHasKey('isEmailAvailable', $schemaConfig['Query']['fields']);
         $this->assertArrayHasKey('products', $schemaConfig['Query']['fields']);
@@ -69,58 +58,63 @@ class ManipulateSchemaConfigTest extends TestCase
         $this->assertArrayNotHasKey('meta_title', $schemaConfig['SimpleProduct']['fields']);
         $this->assertArrayHasKey('meta_title', $schemaConfig['ProductFilterInput']['fields']);
 
-        $config = $objectManager->create(Config::class, ['data' => $this->createConfigData($schemaConfig)]);
+        $config = $this->createConfig($schemaConfig);
         $this->assertArrayNotHasKey('isEmailAvailable', $this->getFields($config, 'Query'));
         $this->assertArrayNotHasKey('meta_title', $this->getFields($config, 'ProductInterface'));
         $this->assertArrayNotHasKey('meta_title', $this->getFields($config, 'SimpleProduct'));
         $this->assertArrayHasKey('sku', $this->getFields($config, 'SimpleProduct'));
     }
 
-    /**
-     * @param Config $config
-     * @param string $typeName
-     * @return array<string, mixed>
-     */
-    private function getFields(Config $config, string $typeName): array
+    public function testManipulatorIsAddedViaDiArgument(): void
     {
-        $configElement = $config->getConfigElement($typeName);
-        $this->assertInstanceOf(TypeInterface::class, $configElement);
+        $objectManager = $this->getObjectManager();
+        $objectManager->configure([
+            ManipulateSchemaConfig::class => [
+                'arguments' => [
+                    'schemaConfigManipulators' => [
+                        'example' => ['instance' => ExampleSchemaConfigManipulator::class],
+                    ],
+                ],
+            ],
+        ]);
+        $objectManager->removeSharedInstance(ManipulateSchemaConfig::class);
+        $this->resetPluginInstances();
 
-        return $configElement->getFields();
+        $schemaConfig = $this->readSchemaConfig();
+
+        $this->assertArrayNotHasKey('isEmailAvailable', $schemaConfig['Query']['fields']);
+        $productsArguments = $schemaConfig['Query']['fields']['products']['arguments'];
+        $this->assertArrayNotHasKey('sort', $productsArguments);
+        $this->assertArrayHasKey('filter', $productsArguments);
+        $this->assertArrayHasKey('pageSize', $productsArguments);
+        $this->assertArrayNotHasKey('EUR', $schemaConfig['CurrencyEnum']['items']);
+        $this->assertArrayHasKey('USD', $schemaConfig['CurrencyEnum']['items']);
+
+        $config = $this->createConfig($schemaConfig);
+        $productsField = $this->getFields($config, 'Query')['products'];
+        $this->assertInstanceOf(Field::class, $productsField);
+        $this->assertArrayNotHasKey('sort', $productsField->getArguments());
+        $this->assertArrayHasKey('filter', $productsField->getArguments());
+
+        $currencyEnum = $config->getConfigElement('CurrencyEnum');
+        $this->assertInstanceOf(Enum::class, $currencyEnum);
+        $this->assertArrayNotHasKey('EUR', $currencyEnum->getValues());
+        $this->assertArrayHasKey('USD', $currencyEnum->getValues());
     }
 
-    private function getObjectManager(): ObjectManager
+    public function testInvalidManipulatorOutputBreaksTheReader(): void
     {
-        $objectManager = Bootstrap::getObjectManager();
-        $this->assertInstanceOf(ObjectManager::class, $objectManager);
-
-        return $objectManager;
-    }
-
-    /**
-     * @param array<string, mixed> $schemaConfig
-     * @return DataInterface
-     */
-    private function createConfigData(array $schemaConfig): DataInterface
-    {
-        return new class($schemaConfig) implements DataInterface {
-            /**
-             * @param array<string, mixed> $data
-             */
-            public function __construct(
-                private array $data
-            ) {
-            }
-
-            public function merge(array $config)
+        $manipulator = new class implements SchemaConfigManipulatorInterface {
+            public function manipulate(array $schemaConfig): array
             {
-                $this->data = array_replace_recursive($this->data, $config);
-            }
-
-            public function get($key, $default = null)
-            {
-                return $key === null ? $this->data : ($this->data[$key] ?? $default);
+                $schemaConfig['Query']['fields']['products']['arguments'] = null;
+                return $schemaConfig;
             }
         };
+        $this->useSchemaConfigManipulators([$manipulator]);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage(get_class($manipulator));
+        $this->readSchemaConfig();
     }
 }

@@ -64,6 +64,8 @@ The manipulated schema config is stored in the `config` cache. After changing a 
 ### Limitations
 Removing a field from the GraphQL schema only hides it from GraphQL: queries for it fail validation and introspection no longer shows it. It does not disable the underlying feature. Resolver classes, REST endpoints (like `V1/customers/isEmailAvailable`) and controllers offering the same functionality are still available. Do not rely on this module as your only access control.
 
+When you remove the last field of a type, the type stays in the schema without any fields. Magento keeps working, but the GraphQL spec requires at least one field per type, so strict clients (like code generators) may reject the schema. Remove the fields that return that type as well.
+
 ### Deprecated: `ManipulationInterface`
 The older `ManipulationInterface` (added to `Plugin\AddSchemaManipulators` via its `schemaManipulators` argument) still works, but is deprecated. Its `manipulateFieldsConfig()` method receives the `Magento\Framework\GraphQl\Config\Element\Field` objects of every single type, input and interface, without the type name. Removing a field by name therefore removes it from every type and input that has a field with that name.
 

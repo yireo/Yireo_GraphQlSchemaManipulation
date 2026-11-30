@@ -40,7 +40,6 @@ abstract class AbstractSchemaManipulationTestCase extends TestCase
         'Magento\Framework\GraphQl\Config\Data',
         Config::class,
         SchemaGenerator::class,
-        TypeRegistry::class,
         GraphQl::class,
     ];
 
@@ -107,6 +106,11 @@ abstract class AbstractSchemaManipulationTestCase extends TestCase
         foreach (self::SCHEMA_CLASSES as $schemaClass) {
             $objectManager->removeSharedInstance($schemaClass);
         }
+
+        $typeRegistry = $objectManager->get(TypeRegistry::class);
+        if (method_exists($typeRegistry, '_resetState')) {
+            $typeRegistry->_resetState();
+        }
     }
 
     /**
@@ -143,7 +147,7 @@ abstract class AbstractSchemaManipulationTestCase extends TestCase
     {
         $this->resetSchema();
         $objectManager = $this->getObjectManager();
-        // @phpstan-ignore class.notFound
+        // @phpstan-ignore-next-line GraphQlRequest is part of the Magento integration testsuite
         $response = $objectManager->create(GraphQlRequest::class)->send($query);
 
         return $objectManager->get(SerializerInterface::class)->unserialize($response->getContent());

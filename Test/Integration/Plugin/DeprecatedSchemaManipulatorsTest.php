@@ -6,11 +6,12 @@ namespace Yireo\GraphQlSchemaManipulation\Test\Integration\Plugin;
 
 use Magento\Framework\GraphQl\Config\Element\FieldsFactory;
 use Magento\Framework\GraphQl\Config\Element\InterfaceFactory;
+use Magento\TestFramework\Interception\PluginList;
 use Yireo\GraphQlSchemaManipulation\Plugin\AddInterfaceSchemaManipulators;
 use Yireo\GraphQlSchemaManipulation\Plugin\AddSchemaManipulators;
 use Yireo\GraphQlSchemaManipulation\Schema\ManipulationInterface;
 use Yireo\GraphQlSchemaManipulation\Test\Integration\AbstractSchemaManipulationTestCase;
-use Yireo\IntegrationTestHelper\Test\Integration\Traits\AssertInterceptorPluginIsRegistered;
+
 
 /**
  * @magentoAppArea graphql
@@ -18,19 +19,20 @@ use Yireo\IntegrationTestHelper\Test\Integration\Traits\AssertInterceptorPluginI
  */
 class DeprecatedSchemaManipulatorsTest extends AbstractSchemaManipulationTestCase
 {
-    use AssertInterceptorPluginIsRegistered;
-
     public function testPluginsAreRegistered(): void
     {
-        $this->assertInterceptorPluginIsRegistered(
-            FieldsFactory::class,
+        $pluginList = $this->getObjectManager()->get(PluginList::class);
+
+        $plugins = $pluginList->get(FieldsFactory::class, []);
+        $this->assertSame(
             AddSchemaManipulators::class,
-            'Yireo_GraphQlSchemaManipulation::addSchemaManipulators'
+            $plugins['Yireo_GraphQlSchemaManipulation::addSchemaManipulators']['instance'] ?? null
         );
-        $this->assertInterceptorPluginIsRegistered(
-            InterfaceFactory::class,
+
+        $plugins = $pluginList->get(InterfaceFactory::class, []);
+        $this->assertSame(
             AddInterfaceSchemaManipulators::class,
-            'Yireo_GraphQlSchemaManipulation::addInterfaceSchemaManipulators'
+            $plugins['Yireo_GraphQlSchemaManipulation::addInterfaceSchemaManipulators']['instance'] ?? null
         );
     }
 

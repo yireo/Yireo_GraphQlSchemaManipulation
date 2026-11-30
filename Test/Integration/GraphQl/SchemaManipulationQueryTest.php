@@ -24,11 +24,11 @@ class SchemaManipulationQueryTest extends AbstractSchemaManipulationTestCase
     {
         $result = $this->query('{ isEmailAvailable(email: "foo@example.com") { is_email_available } }');
 
-        $this->assertArrayNotHasKey('data', $result, (string)json_encode($result));
+        $this->assertArrayNotHasKey('data', $result, var_export($result, true));
         $this->assertStringContainsString(
             'Cannot query field "isEmailAvailable"',
             $result['errors'][0]['message'] ?? '',
-            (string)json_encode($result)
+            var_export($result, true)
         );
     }
 
@@ -39,7 +39,7 @@ class SchemaManipulationQueryTest extends AbstractSchemaManipulationTestCase
         $this->assertStringContainsString(
             'Unknown argument "sort"',
             $result['errors'][0]['message'] ?? '',
-            (string)json_encode($result)
+            var_export($result, true)
         );
     }
 
@@ -47,7 +47,7 @@ class SchemaManipulationQueryTest extends AbstractSchemaManipulationTestCase
     {
         $result = $this->query('{ products(filter: {sku: {eq: "yireo-unknown-sku"}}) { total_count } }');
 
-        $this->assertArrayNotHasKey('errors', $result, (string)json_encode($result));
+        $this->assertArrayNotHasKey('errors', $result, var_export($result, true));
         $this->assertSame(0, $result['data']['products']['total_count']);
     }
 
@@ -57,7 +57,7 @@ class SchemaManipulationQueryTest extends AbstractSchemaManipulationTestCase
             query: __type(name: "Query") { fields { name args { name } } }
             currency: __type(name: "CurrencyEnum") { enumValues { name } }
         }');
-        $this->assertArrayNotHasKey('errors', $result, (string)json_encode($result));
+        $this->assertArrayNotHasKey('errors', $result, var_export($result, true));
 
         $fields = array_column($result['data']['query']['fields'], null, 'name');
         $this->assertArrayNotHasKey('isEmailAvailable', $fields);

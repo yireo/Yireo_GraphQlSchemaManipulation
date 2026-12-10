@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.4] - 10 December 2026
+### Changed
+- README now explains that removing the last field of a type leaves that type empty
+
 ## [0.0.3] - 25 November 2026
 ### Added
 - Schema config manipulators (`SchemaConfigManipulatorInterface`) that receive the GraphQL schema config keyed by type name, so fields, arguments and enum values can be removed from one specific type; removing from an interface also removes it from the implementing types
